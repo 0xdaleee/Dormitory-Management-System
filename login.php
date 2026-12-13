@@ -1,4 +1,44 @@
 
+<?php
+//PHP code goes through here
+
+// Added login authentication with prepared statements and PHP sessions
+
+session_start();
+require_once "config.php";
+
+$error = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $uname    = trim($_POST['uname'] ?? '');
+    $password = $_POST['password'] ?? '';
+
+    $stmt = $conn->prepare("SELECT user_id, first_name, role, password FROM account_table WHERE username = ?");
+    $stmt->bind_param("s", $uname);
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    if ($result->num_rows === 1) {
+        $user = $result->fetch_assoc();
+
+        if ($password === $user['password']) {
+            $_SESSION['user_id']    = $user['user_id'];
+            $_SESSION['first_name'] = $user['first_name'];
+            $_SESSION['role']       = $user['role'];
+
+            header("Location: dashboard.php");
+            exit;
+        } else {
+            $error = "Incorrect password!";
+        }
+    } else {
+        $error = "Username not found!";
+    }
+
+    $stmt->close();
+}
+
+?>
 
 <!DOCTYPE html>
 <html lang="en">
@@ -59,43 +99,3 @@
 
 
 
-<?php
-//PHP code goes through here
-
-// Added login authentication with prepared statements and PHP sessions
-
-session_start();
-require_once "config.php";
-
-$error = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $uname    = trim($_POST['uname'] ?? '');
-    $password = $_POST['password'] ?? '';
-
-    $stmt = $conn->prepare("SELECT user_id, first_name, role, password FROM account_table WHERE username = ?");
-    $stmt->bind_param("s", $uname);
-    $stmt->execute();
-    $result = $stmt->get_result();
-
-    if ($result->num_rows === 1) {
-        $user = $result->fetch_assoc();
-
-        if ($password === $user['password']) {
-            $_SESSION['user_id']    = $user['user_id'];
-            $_SESSION['first_name'] = $user['first_name'];
-            $_SESSION['role']       = $user['role'];
-
-            header("Location: dashboard.php");
-            exit;
-        } else {
-            $error = "Incorrect password!";
-        }
-    } else {
-        $error = "Username not found!";
-    }
-
-    $stmt->close();
-}
-
-?>
