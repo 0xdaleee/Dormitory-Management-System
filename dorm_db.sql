@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 13, 2026 at 08:24 AM
+-- Generation Time: Dec 13, 2026 at 06:11 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -37,6 +37,13 @@ CREATE TABLE `account_table` (
   `password` varchar(255) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `account_table`
+--
+
+INSERT INTO `account_table` (`user_id`, `first_name`, `middle_name`, `last_name`, `role`, `username`, `password`) VALUES
+(2, 'Michael', 'Mangulad', 'Guillermo', 'Dormitory Admin', 'Landlord', '12345678');
+
 -- --------------------------------------------------------
 
 --
@@ -69,6 +76,17 @@ CREATE TABLE `rooms` (
   `monthly_rate` decimal(10,2) NOT NULL DEFAULT 0.00,
   `status` enum('Available','Full','Maintenance') NOT NULL DEFAULT 'Available'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `rooms`
+--
+
+INSERT INTO `rooms` (`room_id`, `room_number`, `room_type`, `max_capacity`, `monthly_rate`, `status`) VALUES
+(1, '101', 'Single Room', 1, 4500.00, 'Available'),
+(2, '102', '4-Bed Dorm', 4, 2500.00, 'Available'),
+(3, '103', '4-Bed Dorm', 4, 2500.00, 'Available'),
+(4, '201', 'Double Room', 2, 3500.00, 'Available'),
+(5, '202', 'Double Room', 2, 3500.00, 'Maintenance');
 
 -- --------------------------------------------------------
 
@@ -126,7 +144,7 @@ ALTER TABLE `room_assignments`
 -- AUTO_INCREMENT for table `account_table`
 --
 ALTER TABLE `account_table`
-  MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `residents`
@@ -138,7 +156,7 @@ ALTER TABLE `residents`
 -- AUTO_INCREMENT for table `rooms`
 --
 ALTER TABLE `rooms`
-  MODIFY `room_id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `room_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=11;
 
 --
 -- AUTO_INCREMENT for table `room_assignments`
