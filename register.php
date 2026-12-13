@@ -1,3 +1,13 @@
+
+
+
+//! IMPORTANT: DONT TOUCH THIS
+
+//!TODO: Add design 
+
+
+
+
 <?php
 require_once "config.php";
 
@@ -18,10 +28,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
 
         $stmt = $conn->prepare(
-            "INSERT INTO user_info (first_name, middle_name, last_name, username, password) VALUES (?, ?, ?, ?, ?)"
+            "INSERT INTO account_table (first_name, middle_name, last_name, role, username, password) VALUES (?, ?, ?, ?, ?, ?)"
         );
 
-        $stmt->bind_param("sssss", $fname, $mname, $lname, $uname, $password);
+        $stmt->bind_param("ssssss", $fname, $mname, $lname, $role, $uname, $password);
         $stmt->execute();
         $stmt->close();
 
