@@ -1,5 +1,6 @@
 <?php
 //! IMPORTANT: DONT TOUCH THIS
+// Updated register.php with duplicate username check
 
 require_once "config.php";
 
@@ -7,28 +8,34 @@ $error = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fname            = trim($_POST['fname'] ?? '');
-    $mname            = trim($_POST['mname'] ?? '');
+    $mname            = !empty(trim($_POST['mname'] ?? '')) ? trim($_POST['mname']) : NULL;
     $lname            = trim($_POST['lname'] ?? '');
     $uname            = trim($_POST['uname'] ?? '');
-    $role             = trim($_POST['role'] ?? ''); 
+    $role             = !empty(trim($_POST['role'] ?? '')) ? trim($_POST['role']) : 'Regular User';
     $password         = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
 
     if ($password !== $confirm_password) {
         $error = "Passwords do not match!";
     } else {
-        
-
         $stmt = $conn->prepare(
             "INSERT INTO account_table (first_name, middle_name, last_name, role, username, password) VALUES (?, ?, ?, ?, ?, ?)"
         );
-
         $stmt->bind_param("ssssss", $fname, $mname, $lname, $role, $uname, $password);
-        $stmt->execute();
-        $stmt->close();
 
-        header('Location: login.php?registered=1');
-        exit;
+        try {
+            $stmt->execute();
+            $stmt->close();
+            header('Location: login.php?registered=1');
+            exit;
+        } catch (mysqli_sql_exception $e) {
+            if ($e->getCode() === 1062) {
+                $error = "Username already exists! Please choose another.";
+            } else {
+                $error = "Registration failed. Please try again.";
+            }
+            $stmt->close();
+        }
     }
 }
 ?>
