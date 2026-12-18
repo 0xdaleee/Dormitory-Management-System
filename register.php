@@ -1,40 +1,43 @@
 <?php
-//! IMPORTANT: DONT TOUCH THIS
-// Updated register.php with duplicate username check
-
-require_once "config.php";
+require_once 'config.php';
 
 $error = '';
+$fname = '';
+$mname_raw = '';
+$lname = '';
+$uname = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $fname            = trim($_POST['fname'] ?? '');
-    $mname            = !empty(trim($_POST['mname'] ?? '')) ? trim($_POST['mname']) : NULL;
+    $mname_raw        = trim($_POST['mname'] ?? '');
+    $mname            = $mname_raw !== '' ? $mname_raw : null;
     $lname            = trim($_POST['lname'] ?? '');
     $uname            = trim($_POST['uname'] ?? '');
-    $role             = !empty(trim($_POST['role'] ?? '')) ? trim($_POST['role']) : 'Regular User';
+    $role             = 'Tenants';
     $password         = $_POST['password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
 
     if ($password !== $confirm_password) {
-        $error = "Passwords do not match!";
+        $error = 'Passwords do not match!';
     } else {
-        $stmt = $conn->prepare(
-            "INSERT INTO account_table (first_name, middle_name, last_name, role, username, password) VALUES (?, ?, ?, ?, ?, ?)"
-        );
-        $stmt->bind_param("ssssss", $fname, $mname, $lname, $role, $uname, $password);
-
+        $stmt = null;
         try {
+            $stmt = $conn->prepare(
+                'INSERT INTO account_table (first_name, middle_name, last_name, role, username, password) VALUES (?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->bind_param('ssssss', $fname, $mname, $lname, $role, $uname, $password);
             $stmt->execute();
             $stmt->close();
+
             header('Location: login.php?registered=1');
             exit;
         } catch (mysqli_sql_exception $e) {
             if ($e->getCode() === 1062) {
-                $error = "Username already exists! Please choose another.";
+                $error = 'Username already exists! Please choose another.';
             } else {
-                $error = "Registration failed. Please try again.";
+                $error = 'Registration failed. Please try again.';
             }
-            $stmt->close();
+            $stmt?->close();
         }
     }
 }
@@ -52,72 +55,124 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 </head>
 <body>
     <main>
-        <section class="register-section">
+        <section class="register-section" aria-labelledby="register-heading">
             <div class="register-card">
-                <div class="register-header">
+                <header class="register-header">
                     <div class="brand">
                         <div class="logo-mark" aria-hidden="true"></div>
-                        <h3>Roomly</h3>
+                        <span class="brand-name">Roomly</span>
                     </div>
                     <div class="register-titles">
-                        <h2>Create an Account</h2>
-                        <p>Set up your dormitory management workspace.</p>
+                        <h1 id="register-heading">Create an Account</h1>
+                        <p>Create your tenant account to access the dormitory portal.</p>
                     </div>
-                </div>
+                </header>
 
-                <?php if ($error): ?>
-                    <p class="form-error"><?= htmlspecialchars($error) ?></p>
+                <?php if ($error !== ''): ?>
+                    <p class="form-error" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
                 <?php endif; ?>
 
-                <form method="POST">
+                <form action="register.php" method="POST">
                     <div class="form-row form-row-3">
                         <div class="form-group">
                             <label for="fname">First Name</label>
-                            <input type="text" id="fname" name="fname" placeholder="First Name" required>
+                            <input
+                                type="text"
+                                id="fname"
+                                name="fname"
+                                placeholder="First Name"
+                                value="<?= htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') ?>"
+                                maxlength="100"
+                                autocomplete="given-name"
+                                enterkeyhint="next"
+                                required
+                            >
                         </div>
                         <div class="form-group">
                             <label for="mname">Middle Name</label>
-                            <input type="text" id="mname" name="mname" placeholder="Middle Name">
+                            <input
+                                type="text"
+                                id="mname"
+                                name="mname"
+                                placeholder="Optional"
+                                value="<?= htmlspecialchars($mname_raw, ENT_QUOTES, 'UTF-8') ?>"
+                                maxlength="100"
+                                autocomplete="additional-name"
+                                enterkeyhint="next"
+                            >
                         </div>
                         <div class="form-group">
                             <label for="lname">Last Name</label>
-                            <input type="text" id="lname" name="lname" placeholder="Last Name" required>
+                            <input
+                                type="text"
+                                id="lname"
+                                name="lname"
+                                placeholder="Last Name"
+                                value="<?= htmlspecialchars($lname, ENT_QUOTES, 'UTF-8') ?>"
+                                maxlength="100"
+                                autocomplete="family-name"
+                                enterkeyhint="next"
+                                required
+                            >
                         </div>
                     </div>
 
-                    <div class="form-row form-row-2">
-                        <div class="form-group">
-                            <label for="uname">Username</label>
-                            <input type="text" id="uname" name="uname" placeholder="Username" required>
-                        </div>
-                        <div class="form-group">
-                            <label for="role">Role</label>
-                            <select id="role" name="role" required>
-                                <option value="">Choose a Role</option>
-                                <option value="Dormitory Admin">Dormitory Admin</option>
-                                <option value="Tenants">Tenants</option>
-                            </select>
-                        </div>
+                    <div class="form-group">
+                        <label for="uname">Username</label>
+                        <input
+                            type="text"
+                            id="uname"
+                            name="uname"
+                            placeholder="Username"
+                            value="<?= htmlspecialchars($uname, ENT_QUOTES, 'UTF-8') ?>"
+                            maxlength="255"
+                            autocomplete="username"
+                            autocorrect="off"
+                            autocapitalize="none"
+                            spellcheck="false"
+                            enterkeyhint="next"
+                            required
+                        >
                     </div>
 
                     <div class="form-row form-row-2">
                         <div class="form-group">
                             <label for="password">Password</label>
-                            <input type="password" id="password" name="password" placeholder="Password" minlength="8" required>
+                            <input
+                                type="password"
+                                id="password"
+                                name="password"
+                                placeholder="Password"
+                                minlength="8"
+                                maxlength="255"
+                                autocomplete="new-password"
+                                enterkeyhint="next"
+                                required
+                            >
                         </div>
                         <div class="form-group">
                             <label for="confirm_password">Confirm Password</label>
-                            <input type="password" id="confirm_password" name="confirm_password" placeholder="Confirm Password" required>
+                            <input
+                                type="password"
+                                id="confirm_password"
+                                name="confirm_password"
+                                placeholder="Confirm Password"
+                                minlength="8"
+                                maxlength="255"
+                                autocomplete="new-password"
+                                enterkeyhint="done"
+                                required
+                            >
                         </div>
                     </div>
 
                     <button type="submit" id="create_account" name="create_account">Create an Account</button>
                 </form>
 
-                <div class="register-footer">
+                <footer class="register-footer">
                     <span>Already have an account?</span>
                     <a href="login.php">Sign in</a>
-                </div>
+                </footer>
             </div>
         </section>
     </main>

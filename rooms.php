@@ -4,28 +4,19 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 require_once 'config.php';
 
-// Optional: Uncomment once login session variable is finalized
-// if (!isset($_SESSION['user_id'])) {
-//     header("Location: login.php");
-//     exit();
-// }
-
 $success_msg = '';
 $error_msg = '';
 
-// 1. HANDLE POST ACTIONS (EDIT & DELETE)
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     $room_id = (int)($_POST['room_id'] ?? 0);
 
-    // EDIT ROOM
     if ($action === 'edit' && $room_id > 0) {
         $room_type = trim($_POST['room_type']);
         $max_capacity = (int)$_POST['max_capacity'];
         $monthly_rate = (float)$_POST['monthly_rate'];
-        $status = $_POST['status']; // 'Available', 'Full', or 'Maintenance'
+        $status = $_POST['status'];
 
-        // Check active tenants before updating
         $stmt = $conn->prepare("SELECT COUNT(*) FROM room_assignments WHERE room_id = ? AND status = 'Active'");
         $stmt->bind_param("i", $room_id);
         $stmt->execute();
@@ -40,7 +31,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($status === 'Maintenance' && $active_tenants > 0) {
             $error_msg = "Cannot set room to Maintenance while $active_tenants active tenant(s) are still assigned.";
         } else {
-            // Auto-adjust status to 'Full' if active tenants equal max capacity
             if ($status !== 'Maintenance' && $active_tenants >= $max_capacity) {
                 $status = 'Full';
             } elseif ($status === 'Full' && $active_tenants < $max_capacity) {
@@ -59,7 +49,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // DELETE ROOM
     if ($action === 'delete' && $room_id > 0) {
         $stmt = $conn->prepare("SELECT COUNT(*) FROM room_assignments WHERE room_id = ?");
         $stmt->bind_param("i", $room_id);
@@ -83,7 +72,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// 2. FETCH ROOMS WITH LIVE OCCUPANCY COUNT
 $search = trim($_GET['search'] ?? '');
 $status_filter = $_GET['status'] ?? 'All';
 $search_param = "%" . $search . "%";
@@ -117,7 +105,6 @@ $filtered_rooms = [];
 while ($row = $result->fetch_assoc()) {
     $total_rooms++;
 
-    // Determine effective display status
     if ($row['db_status'] === 'Maintenance') {
         $display_status = 'Maintenance';
         $maintenance_count++;
@@ -190,7 +177,6 @@ $stmt->close();
 
         .btn-back:hover { background-color: #cbd5e1; }
 
-        /* Alerts */
         .alert {
             padding: 0.9rem 1.25rem;
             border-radius: 8px;
@@ -200,7 +186,6 @@ $stmt->close();
         .alert-success { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
         .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
 
-        /* Summary Cards */
         .summary-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -234,7 +219,6 @@ $stmt->close();
             color: #0f172a;
         }
 
-        /* Search & Filter Bar */
         .filter-bar {
             display: flex;
             gap: 0.75rem;
@@ -267,7 +251,6 @@ $stmt->close();
 
         .btn-filter:hover { background-color: #1d4ed8; }
 
-        /* Data Table */
         .table-wrapper {
             background: #ffffff;
             border-radius: 10px;
@@ -293,7 +276,6 @@ $stmt->close();
 
         tbody tr:hover { background-color: #f8fafc; }
 
-        /* Status Badges */
         .badge {
             display: inline-block;
             padding: 0.3rem 0.75rem;
@@ -307,7 +289,6 @@ $stmt->close();
         .badge-full { background: #fee2e2; color: #991b1b; }
         .badge-maintenance { background: #fef3c7; color: #92400e; }
 
-        /* Action Buttons */
         .actions {
             display: flex;
             gap: 0.5rem;
@@ -328,7 +309,6 @@ $stmt->close();
         .btn-delete { background-color: #fee2e2; color: #b91c1c; }
         .btn-delete:hover { background-color: #fecaca; }
 
-        /* Modal Styles */
         .modal-overlay {
             display: none;
             position: fixed;
@@ -417,7 +397,6 @@ $stmt->close();
         <div class="alert alert-error"><?= htmlspecialchars($error_msg) ?></div>
     <?php endif; ?>
 
-    <!-- Summary Cards -->
     <div class="summary-grid">
         <div class="card available">
             <div class="card-title">Available Rooms</div>
@@ -437,7 +416,6 @@ $stmt->close();
         </div>
     </div>
 
-    <!-- Search & Filter Bar -->
     <form method="GET" class="filter-bar">
         <input type="text" name="search" class="search-input" placeholder="Search by Room Number or Room Type..." value="<?= htmlspecialchars($search) ?>">
         <select name="status" class="status-select">
@@ -453,7 +431,6 @@ $stmt->close();
         <?php endif; ?>
     </form>
 
-    <!-- Rooms Table -->
     <div class="table-wrapper">
         <table>
             <thead>
@@ -515,7 +492,6 @@ $stmt->close();
     </div>
 </div>
 
-<!-- Edit Room Modal -->
 <div class="modal-overlay" id="editModal">
     <div class="modal-box">
         <div class="modal-header">

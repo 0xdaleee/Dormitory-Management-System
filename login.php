@@ -1,9 +1,5 @@
 
 <?php
-//PHP code goes through here
-
-// Added login authentication with prepared statements and PHP sessions
-
 session_start();
 require_once "config.php";
 
@@ -26,7 +22,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['first_name'] = $user['first_name'];
             $_SESSION['role']       = $user['role'];
 
-            header("Location: dashboard.php");
+            if ($user['role'] === 'Dormitory Admin') {
+                header("Location: dashboard.php");
+            } else {
+                header("Location: tenants.php");
+            }
             exit;
         } else {
             $error = "Incorrect password!";
@@ -65,7 +65,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <p>Manage your rooms, tenants, and monthly bills.</p>
                 </div>
             </div>
- <!-- Added registration success and login error alerts -->
                     <?php if (isset($_GET['registered'])): ?>
                         <p style="color: green; margin-bottom: 10px;">Registration successful! Please log in.</p>
                     <?php endif; ?>
@@ -95,7 +94,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </main>
     </body>
 </html>
-
-
-
 

@@ -1,6 +1,4 @@
 <?php
-//! IMPORTANT: DONT TOUCH THIS
-
 $conn = new mysqli("localhost", "root", "", "dorm_db");
 
 if($conn->connect_error){
