@@ -79,6 +79,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
         }
     }
 }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'submit_payment') {
+    $view             = 'bills';
+    $payment_id       = (int) ($_POST['payment_id'] ?? 0);
+    $amount_paid      = (float) ($_POST['amount_paid'] ?? 0);
+    $payment_method   = trim((string) ($_POST['payment_method'] ?? ''));
+    $reference_number = trim((string) ($_POST['reference_number'] ?? ''));
+
+    if ($payment_id <= 0 || $amount_paid <= 0 || $payment_method === '' || $reference_number === '') {
+        $error_msg = 'Please complete all payment fields before submitting.';
+    } else {
+        $chk_res = null;
+        $upd_pay = null;
+        try {
+            $chk_res = $conn->prepare('SELECT resident_id FROM residents WHERE user_id = ? LIMIT 1');
+            $chk_res->bind_param('i', $user_id);
+            $chk_res->execute();
+            $res_row = $chk_res->get_result()->fetch_assoc();
+
+            if (!$res_row) {
+                $error_msg = 'Your resident profile is not linked yet.';
+            } else {
+                $resident_id = (int) $res_row['resident_id'];
+                $upd_pay = $conn->prepare(
+                    "UPDATE payments
+                     SET status = 'For Verification',
+                         amount_paid = ?,
+                         payment_method = ?,
+                         reference_number = ?,
+                         payment_date = CURDATE()
+                     WHERE payment_id = ? AND resident_id = ?"
+                );
+                $upd_pay->bind_param('dssii', $amount_paid, $payment_method, $reference_number, $payment_id, $resident_id);
+                $upd_pay->execute();
+                $success_msg = 'Payment submitted! Waiting for admin verification.';
+            }
+        } catch (mysqli_sql_exception $e) {
+            $error_msg = 'Error submitting payment. Please try again.';
+        } finally {
+            $chk_res?->close();
+            $upd_pay?->close();
+        }
+    }
+}
 
 $account_first = trim((string) ($_SESSION['first_name'] ?? 'Resident'));
 $account_name  = $account_first;
@@ -256,7 +299,8 @@ if ($tenant) {
             $has_bill_record = true;
             $rent_amount     = $due;
             $total_due       = max(0.0, $due - $paid);
-            $bill_status     = $pstatus;
+           $bill_status = ($pstatus === 'For Verification') ? 'To be verified' : $pstatus;
+
             $bill_sub        = $p['billing_month'] . '  ·  ' . ($pstatus === 'Paid' ? 'Settled' : 'Balance due');
         }
 
@@ -277,7 +321,8 @@ if ($tenant) {
             'payment_details' => $paid > 0
                 ? ('Paid ' . format_peso($paid) . (!empty($p['payment_date']) ? ' on ' . date('M d, Y', strtotime($p['payment_date'])) : ''))
                 : 'Not paid yet',
-            'status'          => $pstatus,
+           'status'          => ($pstatus === 'For Verification') ? 'To be verified' : $pstatus,
+
         ];
     }
 }
