@@ -8,8 +8,7 @@ $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $uname    = trim($_POST['uname'] ?? '');
     $password = $_POST['password'] ?? '';
-
-    $stmt = $conn->prepare("SELECT user_id, first_name, role, password FROM account_table WHERE username = ?");
+    $stmt = $conn->prepare("SELECT user_id, first_name, role, status, password FROM account_table WHERE username = ?");
     $stmt->bind_param("s", $uname);
     $stmt->execute();
     $result = $stmt->get_result();
@@ -18,22 +17,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = $result->fetch_assoc();
 
         if ($password === $user['password']) {
-            $_SESSION['user_id']    = $user['user_id'];
-            $_SESSION['first_name'] = $user['first_name'];
-            $_SESSION['role']       = $user['role'];
-
-            if ($user['role'] === 'Dormitory Admin') {
-                header("Location: dashboard.php");
+            // Check if Tenant account is still Pending approval
+            if ($user['status'] !== 'Approved') {
+                $error = "Your account is pending approval from the Dormitory Admin.";
             } else {
-                header("Location: tenants.php");
+                $_SESSION['user_id']    = $user['user_id'];
+                $_SESSION['first_name'] = $user['first_name'];
+                $_SESSION['role']       = $user['role'];
+                             if ($user['role'] === 'Dormitory Admin') {
+                    header("Location: dashboard.php");
+                } else {
+                    header("Location: tenants.php");
+                }
+                exit;
+
             }
-            exit;
         } else {
             $error = "Incorrect password!";
         }
     } else {
         $error = "Username not found!";
     }
+
 
     $stmt->close();
 }
@@ -65,13 +70,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <p>Manage your rooms, tenants, and monthly bills.</p>
                 </div>
             </div>
-                    <?php if (isset($_GET['registered'])): ?>
-                        <p style="color: green; margin-bottom: 10px;">Registration successful! Please log in.</p>
-                    <?php endif; ?>
+                    <?php if (isset($_GET['pending'])): ?>
+    <p style="color: #b45309; background: #fef3c7; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; font-size: 0.9rem;">
+        Registration submitted! Please wait for the Dormitory Admin to approve your account before logging in.
+    </p>
+<?php endif; ?>
 
-                    <?php if (!empty($error)): ?>
-                        <p style="color: red; margin-bottom: 10px;"><?php echo htmlspecialchars($error); ?></p>
-                    <?php endif; ?>
             <form method="POST">
                <div>
                 <label for="uname">Username</label>

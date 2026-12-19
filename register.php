@@ -28,9 +28,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param('ssssss', $fname, $mname, $lname, $role, $uname, $password);
             $stmt->execute();
             $stmt->close();
-
-            header('Location: login.php?registered=1');
+            header('Location: login.php?pending=1');
             exit;
+
         } catch (mysqli_sql_exception $e) {
             if ($e->getCode() === 1062) {
                 $error = 'Username already exists! Please choose another.';

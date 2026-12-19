@@ -29,6 +29,11 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+if (($_SESSION['role'] ?? '') === 'Dormitory Admin') {
+    header('Location: dashboard.php');
+    exit;
+}
+
 $user_id       = (int) $_SESSION['user_id'];
 $allowed_views = ['dashboard', 'room', 'bills', 'profile'];
 $requested     = (string) ($_GET['view'] ?? 'dashboard');
@@ -222,31 +227,71 @@ $has_bill_record     = false;
 $rent_amount         = $has_rate ? (float) $tenant['monthly_rate'] : 0.0;
 $water_amount        = 0.0;
 $electric_amount     = 0.0;
-$total_due           = $rent_amount + $water_amount + $electric_amount;
+$total_due           = $rent_amount;
+$bill_status         = $has_rate ? 'Pending' : 'No bill';
+$bill_sub            = $has_rate ? ($current_month_label . '  ·  Base rent only') : ($current_month_label . '  ·  No active bill');
 
-if ($has_bill_record) {
-    $bill_status = 'Unpaid';
-    $bill_sub    = $current_month_label . '  ·  Not paid yet';
-} elseif ($has_rate) {
-    $bill_status = 'Pending';
-    $bill_sub    = $current_month_label . '  ·  Base rent only';
-} else {
-    $bill_status = 'No bill';
-    $bill_sub    = $current_month_label . '  ·  No active bill';
+$last_payment    = null;
+$payment_history = [];
+
+if ($tenant) {
+    $res_id   = (int) $tenant['resident_id'];
+    $pay_stmt = $conn->prepare(
+        "SELECT payment_id, billing_month, amount_due, amount_paid, payment_date, status
+         FROM payments
+         WHERE resident_id = ?
+         ORDER BY payment_id DESC"
+    );
+    $pay_stmt->bind_param('i', $res_id);
+    $pay_stmt->execute();
+    $pay_rows = $pay_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $pay_stmt->close();
+
+    foreach ($pay_rows as $idx => $p) {
+        $due     = (float) $p['amount_due'];
+        $paid    = (float) $p['amount_paid'];
+        $pstatus = (string) $p['status'];
+
+        if ($idx === 0) {
+            $has_bill_record = true;
+            $rent_amount     = $due;
+            $total_due       = max(0.0, $due - $paid);
+            $bill_status     = $pstatus;
+            $bill_sub        = $p['billing_month'] . '  ·  ' . ($pstatus === 'Paid' ? 'Settled' : 'Balance due');
+        }
+
+        if ($last_payment === null && $paid > 0) {
+            $last_payment = [
+                'amount'     => $paid,
+                'date_label' => !empty($p['payment_date']) ? date('M d, Y', strtotime($p['payment_date'])) : 'Recorded',
+                'method'     => $p['billing_month'],
+            ];
+        }
+
+        $payment_history[] = [
+            'month'           => $p['billing_month'],
+            'rent'            => $due,
+            'water'           => 0.0,
+            'electric'        => 0.0,
+            'total'           => $due,
+            'payment_details' => $paid > 0
+                ? ('Paid ' . format_peso($paid) . (!empty($p['payment_date']) ? ' on ' . date('M d, Y', strtotime($p['payment_date'])) : ''))
+                : 'Not paid yet',
+            'status'          => $pstatus,
+        ];
+    }
 }
 
-if ($total_due > 0) {
-    $rent_pct     = (int) round(($rent_amount / $total_due) * 100);
-    $water_pct    = (int) round(($water_amount / $total_due) * 100);
-    $electric_pct = max(0, 100 - $rent_pct - $water_pct);
+if ($total_due > 0 || $rent_amount > 0) {
+    $rent_pct     = 100;
+    $water_pct    = 0;
+    $electric_pct = 0;
 } else {
     $rent_pct     = 0;
     $water_pct    = 0;
     $electric_pct = 0;
 }
 
-$last_payment    = null;
-$payment_history = [];
 
 $nav_items = [
     ['id' => 'dashboard', 'label' => 'Dashboard', 'href' => 'tenants.php'],
@@ -705,21 +750,58 @@ $page_meta = match ($view) {
                             <span class="detail-footer-amount"><?= e(format_peso($total_due)) ?></span>
                         </div>
                     </section>
+                <section class="detail-card" id="submit-payment" aria-labelledby="submit-payment-heading">
+                    <div class="detail-card-header">
+                        <h2 id="submit-payment-heading">Submit Payment</h2>
+                        <span class="status-badge <?= e(status_badge_class($bill_status)) ?>"><?= e($bill_status) ?></span>
+                    </div>
+                    <div class="detail-card-body detail-card-body--padded">
+                        <?php
+                        $unpaid_bills = array_filter($pay_rows ?? [], static fn($b) => in_array($b['status'], ['Unpaid', 'Partial'], true));
+                        ?>
+                        <?php if (empty($unpaid_bills)): ?>
+                            <p class="tenant-empty-copy">You have no unpaid bills right now. If you already submitted a payment, please wait for <?= e($landlord_name) ?> to verify it.</p>
+                        <?php else: ?>
+                            <form action="tenants.php?view=bills" method="POST" class="tenant-profile-form">
+                                <input type="hidden" name="action" value="submit_payment">
 
-                    <section class="detail-card" id="submit-payment" aria-labelledby="submit-payment-heading">
-                        <div class="detail-card-header">
-                            <h2 id="submit-payment-heading">How to Pay</h2>
-                            <span class="status-badge <?= e(status_badge_class($bill_status)) ?>"><?= e($bill_status) ?></span>
-                        </div>
-                        <div class="detail-card-body detail-card-body--padded">
-                            <p class="tenant-empty-copy">Online payment submission is not connected yet because the payments module is still being set up.</p>
-                            <ul class="tenant-rules-list">
-                                <li>Accepted methods: <strong>GCash</strong>, <strong>Bank Transfer</strong>, or <strong>Cash</strong>.</li>
-                                <li>Settle monthly rent on or before the <strong>5th day</strong> of the month with <?= e($landlord_name) ?>.</li>
-                                <li>Keep your receipt or transfer reference for admin verification.</li>
-                            </ul>
-                        </div>
-                    </section>
+                                <div class="form-group">
+                                    <label for="payment_id">Select Bill to Pay</label>
+                                    <select id="payment_id" name="payment_id" required style="width:100%; padding:0.6rem; border:1px solid #d1d5db; border-radius:8px;">
+                                        <?php foreach ($unpaid_bills as $ub): ?>
+                                            <?php $rem = max(0, (float)$ub['amount_due'] - (float)$ub['amount_paid']); ?>
+                                            <option value="<?= (int)$ub['payment_id'] ?>">
+                                                <?= e($ub['billing_month']) ?> — Balance: <?= e(format_peso($rem)) ?>
+                                            </option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="amount_paid">Amount Paid (₱)</label>
+                                    <input type="number" step="0.01" id="amount_paid" name="amount_paid" value="<?= e((string)$total_due) ?>" required>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="payment_method">Payment Method</label>
+                                    <select id="payment_method" name="payment_method" required style="width:100%; padding:0.6rem; border:1px solid #d1d5db; border-radius:8px;">
+                                        <option value="GCash">GCash</option>
+                                        <option value="Bank Transfer">Bank Transfer</option>
+                                        <option value="Cash">Cash (Handed to Admin)</option>
+                                    </select>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="reference_number">Reference / Receipt Number</label>
+                                    <input type="text" id="reference_number" name="reference_number" placeholder="e.g., GCash Ref #123456789" required>
+                                </div>
+
+                                <button type="submit" class="btn-primary-action">Submit Payment for Verification</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </section>
+
                 </div>
 
                 <section class="transactions-card" aria-labelledby="bills-history-heading">

@@ -1,31 +1,56 @@
 <?php
 session_start();
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-
 require_once 'config.php';
 
+function e(?string $value): string {
+    return htmlspecialchars($value ?? '', ENT_QUOTES, 'UTF-8');
+}
+
+if (!isset($_SESSION['user_id'])) {
+    header('Location: login.php');
+    exit;
+}
+if (($_SESSION['role'] ?? '') !== 'Dormitory Admin') {
+    header('Location: tenants.php');
+    exit;
+}
+
+$user_id      = (int) $_SESSION['user_id'];
+$account_name = trim((string) ($_SESSION['first_name'] ?? 'Admin'));
+$account_role = trim((string) ($_SESSION['role'] ?? 'Dormitory Admin'));
+
+$u_stmt = $conn->prepare('SELECT first_name, last_name, role FROM account_table WHERE user_id = ? LIMIT 1');
+$u_stmt->bind_param('i', $user_id);
+$u_stmt->execute();
+if ($u_row = $u_stmt->get_result()->fetch_assoc()) {
+    $full = trim(($u_row['first_name'] ?? '') . ' ' . ($u_row['last_name'] ?? ''));
+    if ($full !== '') $account_name = $full;
+    if (!empty($u_row['role'])) $account_role = $u_row['role'];
+}
+$u_stmt->close();
+
 $success_msg = '';
-$error_msg = '';
+$error_msg   = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
-    $room_id = (int)($_POST['room_id'] ?? 0);
+    $action  = $_POST['action'] ?? '';
+    $room_id = (int) ($_POST['room_id'] ?? 0);
 
     if ($action === 'edit' && $room_id > 0) {
-        $room_type = trim($_POST['room_type']);
-        $max_capacity = (int)$_POST['max_capacity'];
-        $monthly_rate = (float)$_POST['monthly_rate'];
-        $status = $_POST['status'];
+        $room_type    = trim($_POST['room_type']);
+        $max_capacity = (int) $_POST['max_capacity'];
+        $monthly_rate = (float) $_POST['monthly_rate'];
+        $status       = $_POST['status'];
 
         $stmt = $conn->prepare("SELECT COUNT(*) FROM room_assignments WHERE room_id = ? AND status = 'Active'");
-        $stmt->bind_param("i", $room_id);
+        $stmt->bind_param('i', $room_id);
         $stmt->execute();
         $stmt->bind_result($active_tenants);
         $stmt->fetch();
         $stmt->close();
 
         if ($max_capacity < 1) {
-            $error_msg = "Max capacity must be at least 1.";
+            $error_msg = 'Max capacity must be at least 1.';
         } elseif ($max_capacity < $active_tenants) {
             $error_msg = "Cannot reduce capacity to $max_capacity because $active_tenants active tenant(s) are currently assigned.";
         } elseif ($status === 'Maintenance' && $active_tenants > 0) {
@@ -37,514 +62,277 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $status = 'Available';
             }
 
-            $update = $conn->prepare("UPDATE rooms SET room_type = ?, max_capacity = ?, monthly_rate = ?, status = ? WHERE room_id = ?");
-            $update->bind_param("sidsi", $room_type, $max_capacity, $monthly_rate, $status, $room_id);
-            
+            $update = $conn->prepare('UPDATE rooms SET room_type = ?, max_capacity = ?, monthly_rate = ?, status = ? WHERE room_id = ?');
+            $update->bind_param('sidsi', $room_type, $max_capacity, $monthly_rate, $status, $room_id);
             if ($update->execute()) {
-                $success_msg = "Room updated successfully!";
+                $success_msg = 'Room updated successfully!';
             } else {
-                $error_msg = "Error updating room: " . $conn->error;
+                $error_msg = 'Error updating room: ' . $conn->error;
             }
             $update->close();
         }
     }
 
     if ($action === 'delete' && $room_id > 0) {
-        $stmt = $conn->prepare("SELECT COUNT(*) FROM room_assignments WHERE room_id = ?");
-        $stmt->bind_param("i", $room_id);
+        $stmt = $conn->prepare('SELECT COUNT(*) FROM room_assignments WHERE room_id = ?');
+        $stmt->bind_param('i', $room_id);
         $stmt->execute();
         $stmt->bind_result($assignment_count);
         $stmt->fetch();
         $stmt->close();
 
         if ($assignment_count > 0) {
-            $error_msg = "Cannot delete this room because it has active or past tenant assignment records.";
+            $error_msg = 'Cannot delete this room because it has active or past tenant assignment records.';
         } else {
-            $del = $conn->prepare("DELETE FROM rooms WHERE room_id = ?");
-            $del->bind_param("i", $room_id);
+            $del = $conn->prepare('DELETE FROM rooms WHERE room_id = ?');
+            $del->bind_param('i', $room_id);
             if ($del->execute()) {
-                $success_msg = "Room deleted permanently.";
+                $success_msg = 'Room deleted permanently.';
             } else {
-                $error_msg = "Error deleting room: " . $conn->error;
+                $error_msg = 'Error deleting room: ' . $conn->error;
             }
             $del->close();
         }
     }
 }
 
-$search = trim($_GET['search'] ?? '');
+$search        = trim($_GET['search'] ?? '');
 $status_filter = $_GET['status'] ?? 'All';
-$search_param = "%" . $search . "%";
+$edit_id       = (int) ($_GET['edit_id'] ?? 0);
+$target_room   = null;
 
-$sql = "SELECT 
-            r.room_id,
-            r.room_number,
-            r.room_type,
-            r.max_capacity,
-            r.monthly_rate,
-            r.status AS db_status,
-            COUNT(ra.assignment_id) AS current_tenants
+$sql = "SELECT r.room_id, r.room_number, r.room_type, r.max_capacity, r.monthly_rate, r.status AS db_status,
+               COUNT(ra.assignment_id) AS current_tenants
         FROM rooms r
-        LEFT JOIN room_assignments ra 
-            ON r.room_id = ra.room_id AND ra.status = 'Active'
-        WHERE r.room_number LIKE ? OR r.room_type LIKE ?
+        LEFT JOIN room_assignments ra ON r.room_id = ra.room_id AND ra.status = 'Active'
         GROUP BY r.room_id
         ORDER BY r.room_number ASC";
+$result = $conn->query($sql);
 
-$stmt = $conn->prepare($sql);
-$stmt->bind_param("ss", $search_param, $search_param);
-$stmt->execute();
-$result = $stmt->get_result();
-
-$available_count = 0;
-$occupied_count = 0;
+$available_count   = 0;
+$occupied_count    = 0;
 $maintenance_count = 0;
-$total_rooms = 0;
-$filtered_rooms = [];
+$total_rooms       = 0;
+$filtered_rooms    = [];
 
-while ($row = $result->fetch_assoc()) {
-    $total_rooms++;
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $total_rooms++;
+        if ($row['db_status'] === 'Maintenance') {
+            $display_status = 'Maintenance';
+            $maintenance_count++;
+        } elseif ($row['current_tenants'] >= $row['max_capacity']) {
+            $display_status = 'Full';
+            $occupied_count++;
+        } elseif ($row['current_tenants'] > 0) {
+            $display_status = 'Partially Occupied';
+            $available_count++;
+        } else {
+            $display_status = 'Vacant';
+            $available_count++;
+        }
 
-    if ($row['db_status'] === 'Maintenance') {
-        $display_status = 'Maintenance';
-        $maintenance_count++;
-    } elseif ($row['current_tenants'] >= $row['max_capacity']) {
-        $display_status = 'Full';
-        $occupied_count++;
-    } elseif ($row['current_tenants'] > 0) {
-        $display_status = 'Partially Occupied';
-        $available_count++;
-    } else {
-        $display_status = 'Vacant';
-        $available_count++;
-    }
+        $row['display_status'] = $display_status;
 
-    $row['display_status'] = $display_status;
+        if ($edit_id > 0 && (int) $row['room_id'] === $edit_id) {
+            $target_room = $row;
+        }
 
-    if ($status_filter === 'All' || $display_status === $status_filter) {
-        $filtered_rooms[] = $row;
+        $matches_search = ($search === '') || (stripos($row['room_number'], $search) !== false) || (stripos($row['room_type'], $search) !== false);
+        $matches_status = ($status_filter === 'All') || ($display_status === $status_filter);
+
+        if ($matches_search && $matches_status) {
+            $filtered_rooms[] = $row;
+        }
     }
 }
-$stmt->close();
-?>
 
+$nav_items = [
+    ['label' => 'Dashboard', 'href' => 'dashboard.php',     'active' => false],
+    ['label' => 'Rooms',     'href' => 'rooms.php',         'active' => true],
+    ['label' => 'Tenants',   'href' => 'manage_tenant.php', 'active' => false],
+    ['label' => 'Payments',  'href' => 'payments.php',      'active' => false],
+    ['label' => 'Accounts',  'href' => 'accounts.php',      'active' => false],
+];
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dormitory Rooms Management</title>
-    <style>
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-
-        body {
-            background-color: #f4f6f9;
-            color: #333;
-            padding: 2rem;
-        }
-
-        .container {
-            max-width: 1150px;
-            margin: 0 auto;
-        }
-
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1.5rem;
-        }
-
-        .page-header h1 {
-            font-size: 1.75rem;
-            color: #1e293b;
-        }
-
-        .btn-back {
-            text-decoration: none;
-            background-color: #e2e8f0;
-            color: #334155;
-            padding: 0.5rem 1rem;
-            border-radius: 6px;
-            font-weight: 500;
-            transition: background 0.2s;
-        }
-
-        .btn-back:hover { background-color: #cbd5e1; }
-
-        .alert {
-            padding: 0.9rem 1.25rem;
-            border-radius: 8px;
-            margin-bottom: 1.25rem;
-            font-weight: 500;
-        }
-        .alert-success { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
-        .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
-
-        .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 1.25rem;
-            margin-bottom: 1.75rem;
-        }
-
-        .card {
-            background: #ffffff;
-            padding: 1.25rem 1.5rem;
-            border-radius: 10px;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-            border-left: 5px solid #3b82f6;
-        }
-
-        .card.available { border-left-color: #10b981; }
-        .card.occupied { border-left-color: #ef4444; }
-        .card.maintenance { border-left-color: #f59e0b; }
-
-        .card-title {
-            font-size: 0.875rem;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 0.5rem;
-        }
-
-        .card-value {
-            font-size: 2rem;
-            font-weight: 700;
-            color: #0f172a;
-        }
-
-        .filter-bar {
-            display: flex;
-            gap: 0.75rem;
-            margin-bottom: 1.25rem;
-            flex-wrap: wrap;
-        }
-
-        .search-input, .status-select {
-            padding: 0.65rem 1rem;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            font-size: 0.95rem;
-            background: #fff;
-        }
-
-        .search-input {
-            flex: 1;
-            min-width: 240px;
-        }
-
-        .btn-filter {
-            background-color: #2563eb;
-            color: #fff;
-            border: none;
-            padding: 0.65rem 1.25rem;
-            border-radius: 6px;
-            cursor: pointer;
-            font-weight: 500;
-        }
-
-        .btn-filter:hover { background-color: #1d4ed8; }
-
-        .table-wrapper {
-            background: #ffffff;
-            border-radius: 10px;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-            overflow-x: auto;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            text-align: left;
-        }
-
-        thead {
-            background-color: #1e293b;
-            color: #ffffff;
-        }
-
-        th, td {
-            padding: 1rem 1.25rem;
-            border-bottom: 1px solid #e2e8f0;
-        }
-
-        tbody tr:hover { background-color: #f8fafc; }
-
-        .badge {
-            display: inline-block;
-            padding: 0.3rem 0.75rem;
-            border-radius: 999px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }
-
-        .badge-vacant { background: #d1fae5; color: #065f46; }
-        .badge-partial { background: #dbeafe; color: #1e40af; }
-        .badge-full { background: #fee2e2; color: #991b1b; }
-        .badge-maintenance { background: #fef3c7; color: #92400e; }
-
-        .actions {
-            display: flex;
-            gap: 0.5rem;
-        }
-
-        .btn-edit, .btn-delete {
-            padding: 0.4rem 0.8rem;
-            border: none;
-            border-radius: 5px;
-            font-size: 0.85rem;
-            cursor: pointer;
-            font-weight: 500;
-        }
-
-        .btn-edit { background-color: #e0f2fe; color: #0369a1; }
-        .btn-edit:hover { background-color: #bae6fd; }
-
-        .btn-delete { background-color: #fee2e2; color: #b91c1c; }
-        .btn-delete:hover { background-color: #fecaca; }
-
-        .modal-overlay {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(15, 23, 42, 0.5);
-            justify-content: center;
-            align-items: center;
-            z-index: 1000;
-        }
-
-        .modal-overlay.active { display: flex; }
-
-        .modal-box {
-            background: #fff;
-            width: 100%;
-            max-width: 450px;
-            border-radius: 10px;
-            padding: 1.5rem;
-            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
-        }
-
-        .modal-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1.25rem;
-            border-bottom: 1px solid #e2e8f0;
-            padding-bottom: 0.75rem;
-        }
-
-        .close-btn {
-            background: none;
-            border: none;
-            font-size: 1.5rem;
-            cursor: pointer;
-            color: #64748b;
-        }
-
-        .form-group { margin-bottom: 1rem; }
-
-        .form-group label {
-            display: block;
-            font-size: 0.9rem;
-            font-weight: 600;
-            margin-bottom: 0.4rem;
-            color: #334155;
-        }
-
-        .form-group input, .form-group select {
-            width: 100%;
-            padding: 0.6rem;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-        }
-
-        .modal-footer {
-            display: flex;
-            justify-content: flex-end;
-            gap: 0.75rem;
-            margin-top: 1.5rem;
-        }
-
-        .btn-save {
-            background-color: #2563eb;
-            color: #fff;
-            border: none;
-            padding: 0.6rem 1.25rem;
-            border-radius: 6px;
-            cursor: pointer;
-        }
-    </style>
+    <title>Rooms - Roomly</title>
+    <link rel="preconnect" href="https://googleapis.com">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com" rel="stylesheet">
+    <link rel="stylesheet" href="assets/style.css">
 </head>
-<body>
-
-<div class="container">
-    <div class="page-header">
-        <h1>Dormitory Rooms</h1>
-        <a href="dashboard.php" class="btn-back">&larr; Back to Dashboard</a>
-    </div>
-
-    <?php if ($success_msg): ?>
-        <div class="alert alert-success"><?= htmlspecialchars($success_msg) ?></div>
-    <?php endif; ?>
-
-    <?php if ($error_msg): ?>
-        <div class="alert alert-error"><?= htmlspecialchars($error_msg) ?></div>
-    <?php endif; ?>
-
-    <div class="summary-grid">
-        <div class="card available">
-            <div class="card-title">Available Rooms</div>
-            <div class="card-value"><?= $available_count ?></div>
-        </div>
-        <div class="card occupied">
-            <div class="card-title">Full / Occupied</div>
-            <div class="card-value"><?= $occupied_count ?></div>
-        </div>
-        <div class="card maintenance">
-            <div class="card-title">Under Maintenance</div>
-            <div class="card-value"><?= $maintenance_count ?></div>
-        </div>
-        <div class="card">
-            <div class="card-title">Total Rooms</div>
-            <div class="card-value"><?= $total_rooms ?></div>
-        </div>
-    </div>
-
-    <form method="GET" class="filter-bar">
-        <input type="text" name="search" class="search-input" placeholder="Search by Room Number or Room Type..." value="<?= htmlspecialchars($search) ?>">
-        <select name="status" class="status-select">
-            <option value="All" <?= $status_filter === 'All' ? 'selected' : '' ?>>All Statuses</option>
-            <option value="Vacant" <?= $status_filter === 'Vacant' ? 'selected' : '' ?>>Vacant</option>
-            <option value="Partially Occupied" <?= $status_filter === 'Partially Occupied' ? 'selected' : '' ?>>Partially Occupied</option>
-            <option value="Full" <?= $status_filter === 'Full' ? 'selected' : '' ?>>Full</option>
-            <option value="Maintenance" <?= $status_filter === 'Maintenance' ? 'selected' : '' ?>>Maintenance</option>
-        </select>
-        <button type="submit" class="btn-filter">Search</button>
-        <?php if ($search !== '' || $status_filter !== 'All'): ?>
-            <a href="rooms.php" class="btn-back" style="display:flex;align-items:center;">Reset</a>
-        <?php endif; ?>
-    </form>
-
-    <div class="table-wrapper">
-        <table>
-            <thead>
-                <tr>
-                    <th>Room #</th>
-                    <th>Type</th>
-                    <th>Tenants</th>
-                    <th>Monthly Rate</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (empty($filtered_rooms)): ?>
-                    <tr>
-                        <td colspan="6" style="text-align:center; padding: 2rem; color: #64748b;">
-                            No rooms found. Make sure rooms are added in phpMyAdmin.
-                        </td>
-                    </tr>
-                <?php else: ?>
-                    <?php foreach ($filtered_rooms as $room): ?>
-                        <?php
-                            $badge_class = match($room['display_status']) {
-                                'Vacant' => 'badge-vacant',
-                                'Partially Occupied' => 'badge-partial',
-                                'Full' => 'badge-full',
-                                'Maintenance' => 'badge-maintenance',
-                                default => 'badge-vacant'
-                            };
-                        ?>
-                        <tr>
-                            <td><strong><?= htmlspecialchars($room['room_number']) ?></strong></td>
-                            <td><?= htmlspecialchars($room['room_type']) ?></td>
-                            <td><?= $room['current_tenants'] ?> / <?= $room['max_capacity'] ?></td>
-                            <td>₱<?= number_format($room['monthly_rate'], 2) ?></td>
-                            <td><span class="badge <?= $badge_class ?>"><?= $room['display_status'] ?></span></td>
-                            <td class="actions">
-                                <button type="button" class="btn-edit" 
-                                    onclick="openEditModal(
-                                        <?= $room['room_id'] ?>, 
-                                        '<?= htmlspecialchars($room['room_number'], ENT_QUOTES) ?>', 
-                                        '<?= htmlspecialchars($room['room_type'], ENT_QUOTES) ?>', 
-                                        <?= $room['max_capacity'] ?>, 
-                                        '<?= $room['monthly_rate'] ?>', 
-                                        '<?= $room['db_status'] ?>'
-                                    )">Edit</button>
-
-                                <form method="POST" style="display:inline;" onsubmit="return confirm('Delete Room <?= htmlspecialchars($room['room_number'], ENT_QUOTES) ?> permanently?');">
-                                    <input type="hidden" name="action" value="delete">
-                                    <input type="hidden" name="room_id" value="<?= $room['room_id'] ?>">
-                                    <button type="submit" class="btn-delete">Delete</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<div class="modal-overlay" id="editModal">
-    <div class="modal-box">
-        <div class="modal-header">
-            <h3 id="modalTitle">Edit Room</h3>
-            <button type="button" class="close-btn" onclick="closeEditModal()">&times;</button>
-        </div>
-        <form method="POST">
-            <input type="hidden" name="action" value="edit">
-            <input type="hidden" name="room_id" id="editRoomId">
-
-            <div class="form-group">
-                <label>Room Type</label>
-                <input type="text" name="room_type" id="editRoomType" required>
+<body class="dashboard-page">
+    <div class="dashboard-shell">
+        <aside class="dashboard-sidebar" aria-label="Sidebar">
+            <div class="dashboard-sidebar-top">
+                <a href="dashboard.php" class="sidebar-brand-link">
+                    <div class="brand">
+                        <div class="logo-mark" aria-hidden="true"></div>
+                        <span class="brand-name">Roomly</span>
+                    </div>
+                </a>
+                <nav class="sidebar-nav" aria-label="Primary">
+                    <ul class="sidebar-nav-list">
+                        <?php foreach ($nav_items as $item): ?>
+                            <?php $dot_src = $item['active'] ? 'assets/icons/nav-dot-active.svg' : 'assets/icons/nav-dot-inactive.svg'; ?>
+                            <li>
+                                <a href="<?= e($item['href']) ?>" class="sidebar-nav-link" <?= $item['active'] ? 'aria-current="page"' : '' ?>>
+                                    <img src="<?= e($dot_src) ?>" alt="" width="7" height="7" class="sidebar-nav-dot" aria-hidden="true">
+                                    <span><?= e($item['label']) ?></span>
+                                </a>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </nav>
             </div>
-            <div class="form-group">
-                <label>Max Tenants (Capacity)</label>
-                <input type="number" name="max_capacity" id="editCapacity" min="1" required>
+            <div class="sidebar-footer">
+                <div class="sidebar-account">
+                    <span class="sidebar-account-name"><?= e($account_name) ?></span>
+                    <span class="sidebar-account-role"><?= e($account_role) ?></span>
+                </div>
+                <a href="logout.php" class="btn-sidebar-logout">Log out</a>
             </div>
-            <div class="form-group">
-                <label>Monthly Rate (₱)</label>
-                <input type="number" step="0.01" name="monthly_rate" id="editRate" required>
-            </div>
-            <div class="form-group">
-                <label>Operational Status</label>
-                <select name="status" id="editStatus">
-                    <option value="Available">Available</option>
-                    <option value="Maintenance">Maintenance</option>
+        </aside>
+
+        <main class="dashboard-main">
+            <header class="dashboard-header">
+                <div class="dashboard-title-block">
+                    <h1>Dormitory Rooms</h1>
+                    <p>Monitor bed occupancy, adjust monthly rates, and manage room availability.</p>
+                </div>
+            </header>
+
+            <?php if ($success_msg !== ''): ?><div class="alert-success"><?= e($success_msg) ?></div><?php endif; ?>
+            <?php if ($error_msg !== ''): ?><div class="alert alert-error"><?= e($error_msg) ?></div><?php endif; ?>
+
+            <!-- Pure PHP Inline Edit Room Form (Appears when clicking "Edit") -->
+            <?php if ($target_room): ?>
+                <section class="transactions-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
+                    <div class="transactions-header" style="padding: 0 0 1rem 0; border-bottom: 1px solid #e5e7eb; margin-bottom: 1rem;">
+                        <h2>Edit Room <?= e($target_room['room_number']) ?></h2>
+                        <a href="rooms.php" class="btn-sm">Cancel</a>
+                    </div>
+                    <form method="POST" action="rooms.php">
+                        <input type="hidden" name="action" value="edit">
+                        <input type="hidden" name="room_id" value="<?= (int) $target_room['room_id'] ?>">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Room Type</label>
+                                <input type="text" name="room_type" value="<?= e($target_room['room_type']) ?>" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Max Tenants (Capacity)</label>
+                                <input type="number" name="max_capacity" min="1" value="<?= (int) $target_room['max_capacity'] ?>" required>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label>Monthly Rate (₱)</label>
+                                <input type="number" step="0.01" name="monthly_rate" value="<?= (float) $target_room['monthly_rate'] ?>" required>
+                            </div>
+                            <div class="form-group">
+                                <label>Operational Status</label>
+                                <select name="status">
+                                    <option value="Available" <?= $target_room['db_status'] !== 'Maintenance' ? 'selected' : '' ?>>Available</option>
+                                    <option value="Maintenance" <?= $target_room['db_status'] === 'Maintenance' ? 'selected' : '' ?>>Maintenance</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-primary-action" style="border:none; cursor:pointer;">Save Changes</button>
+                    </form>
+                </section>
+            <?php endif; ?>
+
+            <section class="kpi-grid">
+                <article class="kpi-card">
+                    <p class="kpi-label">Available Rooms</p>
+                    <p class="kpi-value"><?= $available_count ?></p>
+                    <p class="kpi-sub">Rooms with open beds</p>
+                </article>
+                <article class="kpi-card">
+                    <p class="kpi-label">Full / Occupied</p>
+                    <p class="kpi-value"><?= $occupied_count ?></p>
+                    <p class="kpi-sub">At maximum capacity</p>
+                </article>
+                <article class="kpi-card">
+                    <p class="kpi-label">Under Maintenance</p>
+                    <p class="kpi-value"><?= $maintenance_count ?></p>
+                    <p class="kpi-sub">Out of <?= $total_rooms ?> total rooms</p>
+                </article>
+            </section>
+
+            <form method="GET" class="filter-bar">
+                <input type="text" name="search" class="search-input" placeholder="Search by Room Number or Room Type..." value="<?= e($search) ?>">
+                <select name="status" class="status-select">
+                    <option value="All" <?= $status_filter === 'All' ? 'selected' : '' ?>>All Statuses</option>
+                    <option value="Vacant" <?= $status_filter === 'Vacant' ? 'selected' : '' ?>>Vacant</option>
+                    <option value="Partially Occupied" <?= $status_filter === 'Partially Occupied' ? 'selected' : '' ?>>Partially Occupied</option>
+                    <option value="Full" <?= $status_filter === 'Full' ? 'selected' : '' ?>>Full</option>
+                    <option value="Maintenance" <?= $status_filter === 'Maintenance' ? 'selected' : '' ?>>Maintenance</option>
                 </select>
-            </div>
+                <button type="submit" class="btn-primary-action" style="border:none; cursor:pointer;">Search</button>
+                <?php if ($search !== '' || $status_filter !== 'All'): ?>
+                    <a href="rooms.php" class="btn-outline-action">Reset</a>
+                <?php endif; ?>
+            </form>
 
-            <div class="modal-footer">
-                <button type="button" class="btn-back" onclick="closeEditModal()">Cancel</button>
-                <button type="submit" class="btn-save">Save Changes</button>
-            </div>
-        </form>
+            <section class="transactions-card">
+                <div class="transactions-header">
+                    <h2>Room Inventory (<?= count($filtered_rooms) ?>)</h2>
+                </div>
+                <div class="transactions-table-wrap">
+                    <table class="transactions-table">
+                        <thead>
+                            <tr>
+                                <th>Room #</th>
+                                <th>Type</th>
+                                <th>Tenants</th>
+                                <th>Monthly Rate</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($filtered_rooms)): ?>
+                                <tr><td colspan="6" class="transactions-empty">No rooms found matching your filter.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($filtered_rooms as $room): ?>
+                                    <?php
+                                        $badge_class = match($room['display_status']) {
+                                            'Vacant', 'Partially Occupied' => 'status-badge--paid',
+                                            'Full' => 'status-badge--overdue',
+                                            default => 'status-badge--unpaid',
+                                        };
+                                    ?>
+                                    <tr>
+                                        <th><?= e($room['room_number']) ?></th>
+                                        <td><?= e($room['room_type']) ?></td>
+                                        <td><?= $room['current_tenants'] ?> / <?= $room['max_capacity'] ?></td>
+                                        <td>₱<?= number_format((float)$room['monthly_rate'], 2) ?></td>
+                                        <td><span class="status-badge <?= e($badge_class) ?>"><?= e($room['display_status']) ?></span></td>
+                                        <td>
+                                            <div class="actions-cell">
+                                                <a href="rooms.php?edit_id=<?= (int) $room['room_id'] ?>" class="btn-sm">Edit</a>
+                                                <form method="POST" style="display:inline;">
+                                                    <input type="hidden" name="action" value="delete">
+                                                    <input type="hidden" name="room_id" value="<?= (int) $room['room_id'] ?>">
+                                                    <button type="submit" class="btn-sm btn-sm-del">Delete</button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
     </div>
-</div>
-
-<script>
-    function openEditModal(id, roomNum, type, capacity, rate, status) {
-        document.getElementById('modalTitle').innerText = 'Edit Room ' + roomNum;
-        document.getElementById('editRoomId').value = id;
-        document.getElementById('editRoomType').value = type;
-        document.getElementById('editCapacity').value = capacity;
-        document.getElementById('editRate').value = rate;
-        document.getElementById('editStatus').value = (status === 'Maintenance') ? 'Maintenance' : 'Available';
-        document.getElementById('editModal').classList.add('active');
-    }
-
-    function closeEditModal() {
-        document.getElementById('editModal').classList.remove('active');
-    }
-</script>
-
 </body>
 </html>

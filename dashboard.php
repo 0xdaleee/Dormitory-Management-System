@@ -11,11 +11,12 @@ if (!isset($_SESSION['user_id'])) {
     header('Location: login.php');
     exit;
 }
-
 if (($_SESSION['role'] ?? '') !== 'Dormitory Admin') {
     header('Location: tenants.php');
     exit;
 }
+
+
 
 $user_id      = (int) $_SESSION['user_id'];
 $account_name = trim((string) ($_SESSION['first_name'] ?? 'User'));
@@ -77,6 +78,42 @@ try {
     $occupied_rooms    = (int) ($rooms_row['occupied_rooms'] ?? 0);
     $available_rooms   = (int) ($rooms_row['available_rooms'] ?? 0);
     $maintenance_rooms = (int) ($rooms_row['maintenance_rooms'] ?? 0);
+    // Fetch Total Income collected in the current month
+    $inc_stmt = $conn->prepare(
+        "SELECT COALESCE(SUM(amount_paid), 0) AS monthly_income 
+         FROM payments 
+         WHERE billing_month = ?"
+    );
+    $curr_month = date('F Y');
+    $inc_stmt->bind_param('s', $curr_month);
+    $inc_stmt->execute();
+    $inc_row = $inc_stmt->get_result()->fetch_assoc();
+    $total_income = (float) ($inc_row['monthly_income'] ?? 0.0);
+    $inc_stmt->close();
+
+    // Fetch Recent 5 Transactions
+    $tx_sql = "SELECT 
+                  p.amount_due AS total_bill,
+                  p.payment_date,
+                  p.status,
+                  res.first_name,
+                  res.last_name,
+                  res.contact_number,
+                  rm.room_number
+               FROM payments p
+               JOIN residents res ON p.resident_id = res.resident_id
+               LEFT JOIN room_assignments ra ON res.resident_id = ra.resident_id AND ra.status = 'Active'
+               LEFT JOIN rooms rm ON ra.room_id = rm.room_id
+               ORDER BY p.payment_id DESC
+               LIMIT 5";
+    $tx_res = $conn->query($tx_sql);
+    if ($tx_res) {
+        while ($tx = $tx_res->fetch_assoc()) {
+            $tx['tenant_name'] = trim(($tx['first_name'] ?? '') . ' ' . ($tx['last_name'] ?? ''));
+            $tx['date_label']  = !empty($tx['payment_date']) ? date('M d, Y', strtotime($tx['payment_date'])) : '—';
+            $transactions[]    = $tx;
+        }
+    }
 
 } catch (mysqli_sql_exception $e) {
     $db_error = 'Unable to load some dashboard records right now. Please try again.';
@@ -96,11 +133,13 @@ $income_decimals     = fmod($total_income, 1.0) !== 0.0 ? 2 : 0;
 $income_formatted    = '₱' . number_format($total_income, $income_decimals);
 
 $nav_items = [
-    ['label' => 'Dashboard', 'href' => 'dashboard.php', 'active' => true],
-    ['label' => 'Rooms',     'href' => 'rooms.php',     'active' => false],
-    ['label' => 'Tenants',   'href' => 'tenants.php',   'active' => false],
-    ['label' => 'Payments',  'href' => 'payments.php',  'active' => false],
+    ['label' => 'Dashboard', 'href' => 'dashboard.php',      'active' => true],
+    ['label' => 'Rooms',     'href' => 'rooms.php',          'active' => false],
+    ['label' => 'Tenants',   'href' => 'manage_tenant.php', 'active' => false],
+    ['label' => 'Payments',  'href' => 'payments.php',       'active' => false],
+    ['label' => 'Accounts',  'href' => 'accounts.php',       'active' => false],
 ];
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -108,10 +147,11 @@ $nav_items = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - Roomly</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/style.css">
+    <link rel="preconnect" href="https://googleapis.com">
+<link rel="preconnect" href="https://gstatic.com" crossorigin>
+<link href="https://googleapis.com" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+
 </head>
 <body class="dashboard-page">
     <div class="dashboard-shell">
