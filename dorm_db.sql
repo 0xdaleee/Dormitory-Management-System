@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Dec 19, 2026 at 03:55 PM
+-- Generation Time: Dec 21, 2026 at 07:32 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -44,7 +44,9 @@ CREATE TABLE `account_table` (
 
 INSERT INTO `account_table` (`user_id`, `first_name`, `middle_name`, `last_name`, `role`, `username`, `password`, `status`) VALUES
 (2, 'Michael', 'Mangulad', 'Guillermo', 'Dormitory Admin', 'Landlord', '12345678', 'Approved'),
-(3, 'Taloza', 'Gen', 'Mark', 'Tenants', 'goodjob', 'pogi12345', 'Approved');
+(3, 'Taloza', 'Gen', 'Mark', 'Tenants', 'goodjob', 'pogi12345', 'Approved'),
+(4, 'Gab', 'Maca', 'Rubbo', 'Tenants', 'tenant2', '01234567', 'Approved'),
+(5, 'Santiago', 'Andrew', 'Dale', 'Tenants', 'Tenant3', '1122334455', 'Approved');
 
 -- --------------------------------------------------------
 
@@ -69,13 +71,13 @@ CREATE TABLE `payments` (
 --
 
 INSERT INTO `payments` (`payment_id`, `resident_id`, `billing_month`, `amount_due`, `amount_paid`, `payment_date`, `status`, `payment_method`, `reference_number`) VALUES
-(1, 1, 'December 2026', 4500.00, 4500.00, '2026-12-19', 'Paid', NULL, NULL),
 (2, 2, 'December 2026', 4500.00, 4500.00, '2026-12-04', 'Paid', 'GCash', 'GC-90482174'),
 (3, 3, 'December 2026', 2500.00, 2500.00, '2026-12-05', 'Paid', 'Cash', 'OR-1042'),
 (4, 4, 'December 2026', 2500.00, 1500.00, '2026-12-10', 'Partial', 'GCash', 'GC-90519920'),
 (5, 5, 'December 2026', 3500.00, 0.00, NULL, 'Unpaid', NULL, NULL),
 (6, 6, 'December 2026', 3500.00, 3500.00, '2026-12-03', 'Paid', 'Bank Transfer', 'BDO-774129'),
-(7, 7, 'December 2026', 2500.00, 0.00, NULL, 'Unpaid', NULL, NULL);
+(11, 1, 'January 2026', 4500.00, 4500.00, '2026-12-19', 'Paid', 'GCash', '23180318238012831'),
+(14, 11, 'December 2026', 2500.00, 2000.00, '2026-12-19', 'Partial', 'GCash', '23180318238012831');
 
 -- --------------------------------------------------------
 
@@ -101,12 +103,8 @@ CREATE TABLE `residents` (
 
 INSERT INTO `residents` (`resident_id`, `user_id`, `student_number`, `first_name`, `middle_name`, `last_name`, `course_year`, `contact_number`, `guardian_contact`) VALUES
 (1, 3, '2030234', 'Gen', 'Mark', 'Tahimiklang', 'BSCpE-2', '09605161337', '09363991591'),
-(2, NULL, '2024-10101', 'Maria', 'Santos', 'Reyes', 'BSIT - 2nd Year', '09171234501', '09181234501'),
-(4, NULL, '2024-10103', 'Angela', 'Mae', 'Villanueva', 'BSN - 1st Year', '09171234503', '09181234503'),
-(6, NULL, '2024-10105', ' Camille', 'Joy', 'Fernandez', 'BSA - 2nd Year', '09171234505', '09181234505'),
-(7, NULL, '2024-10106', 'Joshua', 'Miguel', 'Soriano', 'BSIT - 1st Year', '09171234506', '09181234506'),
-(8, NULL, '2023-20201', 'Kristine', 'Anne', 'Mendoza', 'BSED - 4th Year', '09171234507', '09181234507'),
-(9, NULL, '2023-20202', 'Christian', 'Lloyd', 'Ramos', 'BSBA - 3rd Year', '09171234508', '09181234508');
+(10, 4, '2302927', 'Gab', 'Maca', 'Rubbo', 'BSCpE-2', '09718221789', '09728371881'),
+(11, 5, '2801672', 'Santiago', 'Andrew', 'Dale', 'BSCpE-2', '09718273991', '09828776181');
 
 -- --------------------------------------------------------
 
@@ -133,7 +131,7 @@ INSERT INTO `rooms` (`room_id`, `room_number`, `room_type`, `max_capacity`, `mon
 (3, '103', '4-Bed Dorm', 4, 2500.00, 'Available'),
 (4, '201', 'Double Room', 2, 3500.00, 'Available'),
 (5, '202', 'Double Room', 2, 3500.00, 'Maintenance'),
-(7, '104', 'Single Room', 1, 4500.00, 'Full'),
+(7, '104', 'Single Room', 1, 4500.00, 'Available'),
 (8, '105', 'Double Room', 2, 3500.00, 'Available'),
 (9, '203', '4-Bed Dorm', 4, 2500.00, 'Available'),
 (10, '204', '4-Bed Dorm', 4, 2500.00, 'Available'),
@@ -165,12 +163,8 @@ CREATE TABLE `room_assignments` (
 
 INSERT INTO `room_assignments` (`assignment_id`, `resident_id`, `room_id`, `date_assigned`, `date_vacated`, `status`) VALUES
 (1, 1, 1, '2026-12-19', NULL, 'Active'),
-(2, 2, 7, '2026-08-15', NULL, 'Active'),
-(4, 4, 2, '2026-09-01', NULL, 'Active'),
-(6, 6, 4, '2026-08-22', NULL, 'Active'),
-(7, 7, 3, '2026-10-05', NULL, 'Active'),
-(8, 8, 8, '2025-08-10', '2026-05-30', 'Vacated'),
-(9, 9, 9, '2025-09-01', '2026-06-15', 'Vacated');
+(10, 10, 2, '2026-12-19', NULL, 'Active'),
+(11, 11, 2, '2026-12-19', NULL, 'Active');
 
 --
 -- Indexes for dumped tables
@@ -220,19 +214,19 @@ ALTER TABLE `room_assignments`
 -- AUTO_INCREMENT for table `account_table`
 --
 ALTER TABLE `account_table`
-  MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT for table `payments`
 --
 ALTER TABLE `payments`
-  MODIFY `payment_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
+  MODIFY `payment_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
 
 --
 -- AUTO_INCREMENT for table `residents`
 --
 ALTER TABLE `residents`
-  MODIFY `resident_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+  MODIFY `resident_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
 -- AUTO_INCREMENT for table `rooms`
@@ -244,7 +238,7 @@ ALTER TABLE `rooms`
 -- AUTO_INCREMENT for table `room_assignments`
 --
 ALTER TABLE `room_assignments`
-  MODIFY `assignment_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
+  MODIFY `assignment_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
 
 --
 -- Constraints for dumped tables
